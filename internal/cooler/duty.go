@@ -23,7 +23,6 @@ type DutyController struct {
 	clock     temp.Clock
 	cycle     time.Duration
 	runWindow time.Duration
-	anchor    time.Time
 }
 
 // NewDutyController returns a controller with the given cycle and run window.
@@ -32,7 +31,6 @@ func NewDutyController(clock temp.Clock, cycle, runWindow time.Duration) *DutyCo
 		clock:     clock,
 		cycle:     cycle,
 		runWindow: runWindow,
-		anchor:    temp.CycleStart(clock.Now(), cycle),
 	}
 }
 
@@ -41,7 +39,7 @@ func (d *DutyController) Decision(now time.Time) DutyDecision {
 	if now.IsZero() {
 		now = d.clock.Now()
 	}
-	start := d.anchor
+	start := temp.CycleStart(now, d.cycle)
 	if now.Sub(start) < d.runWindow {
 		return DutyRun
 	}
