@@ -53,11 +53,21 @@ func (o *StopOrder) Expected() string {
 	return o.state.Plan[o.state.Next]
 }
 
-// Advance records a check-in as soon as the stop belongs to the plan; the
-// visited list therefore follows the arrival order, not the planned order.
+// Advance records a check-in only when the stop is the next one planned. A
+// stop that belongs to the plan but is not next is rejected, so a skipped
+// stop stays unvisited: it remains the expected stop, it never appears in the
+// visited list, and the route cannot be reported complete until it is reached
+// in order.
 func (o *StopOrder) Advance(stopID string, at time.Time) error {
 	if !o.contains(stopID) {
 		return fmt.Errorf("%w: stop %q not in plan", ErrOutOfOrder, stopID)
+	}
+	expected := o.Expected()
+	if expected == "" {
+		return fmt.Errorf("%w: stop %q not expected (route complete)", ErrOutOfOrder, stopID)
+	}
+	if expected != stopID {
+		return fmt.Errorf("%w: stop %q not next (expected %q)", ErrOutOfOrder, stopID, expected)
 	}
 	o.state.Visited = append(o.state.Visited, visitedStop{StopID: stopID, At: at})
 	o.state.Next++
