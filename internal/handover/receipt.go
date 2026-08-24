@@ -9,16 +9,24 @@ import (
 	"coldchain/internal/cargo"
 )
 
-// BatchReceipts builds the receipts of a batch handover in the order the
-// cargo arrived at the gate.
+// BatchReceipts builds the receipts of a batch handover in loading manifest
+// order so the ledger matches the actual load sequence, regardless of the
+// order in which the cargo arrived at the gate.
 func BatchReceipts(manifest []cargo.Cargo, handedOverIDs []string, handoverID, taskID string, signedAt time.Time) []Receipt {
+	wanted := make(map[string]bool, len(handedOverIDs))
+	for _, id := range handedOverIDs {
+		wanted[id] = true
+	}
 	receipts := make([]Receipt, 0, len(handedOverIDs))
 	seq := 1
-	for _, id := range handedOverIDs {
+	for _, c := range manifest {
+		if !wanted[c.ID] {
+			continue
+		}
 		receipts = append(receipts, Receipt{
 			ID:         uuid.NewString(),
 			HandoverID: handoverID,
-			CargoID:    id,
+			CargoID:    c.ID,
 			TaskID:     taskID,
 			SignedAt:   signedAt,
 			Seq:        seq,
