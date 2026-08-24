@@ -33,13 +33,13 @@ func (d *Dedup) path(r temp.Reading) string {
 	return filepath.Join("dedup", r.ID+".json")
 }
 
-// ShouldRaise reports whether a reading may raise a new alert. Once the dedup
-// window has passed since the reading was taken, the old reading is treated
-// as a new event and may raise again.
+// ShouldRaise reports whether a reading may raise a new alert. A reading is
+// blocked as long as a coverage record exists for it; a reading that already
+// raised is not re-armed when the dedup window elapses, so the same reading
+// can never be reported twice. The window only bounds how long coverage
+// records are kept (see Prune); it never reopens a reading that was already
+// raised.
 func (d *Dedup) ShouldRaise(r temp.Reading, now time.Time) bool {
-	if now.Sub(r.At) > d.window {
-		return true
-	}
 	return !d.root.Exists(d.path(r))
 }
 
