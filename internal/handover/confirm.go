@@ -16,12 +16,33 @@ import (
 // handover time.
 var ErrTempNotOK = errors.New("handover: temperature not OK at confirmation")
 
-// Confirm signs over the cargo of a task. The confirmation record is written
-// first and the temperature qualification runs afterwards, so an out-of-range
-// shipment is already signed before the verdict is known.
+// Confirm signs over the cargo of a task. The temperature of every cargo is
+// qualified against its band first; only when every reading is in range is the
+// confirmation recorded and signed. An out-of-range shipment is rejected before
+// any handover or audit record is written.
 func (c *Confirmer) Confirm(taskID, vehicleID string, cargoIDs []string, cargos *cargo.Service, audits *audit.Service) (Handover, error) {
 	if len(cargoIDs) == 0 {
 		return Handover{}, fmt.Errorf("handover: no cargo to confirm")
+	}
+
+	// Qualify the vehicle temperature against every cargo band before signing.
+	// The confirmation must not be recorded until the verdict is known, so an
+	// out-of-range shipment is rejected at the gate instead of after the fact.
+	reading, ok, err := c.series.Last(vehicleID)
+	if err != nil {
+		return Handover{}, err
+	}
+	if !ok {
+		return Handover{}, fmt.Errorf("%w: no reading for vehicle %s", ErrTempNotOK, vehicleID)
+	}
+	for _, cargoID := range cargoIDs {
+		band, err := cargos.Range(cargoID)
+		if err != nil {
+			return Handover{}, err
+		}
+		if pass, reason := alert.TempOK(reading, band.Min, band.Max); !pass {
+			return Handover{}, fmt.Errorf("%w: %s", ErrTempNotOK, reason)
+		}
 	}
 
 	h := Handover{
@@ -37,20 +58,6 @@ func (c *Confirmer) Confirm(taskID, vehicleID string, cargoIDs []string, cargos 
 	}
 	if _, err := audits.Record(audit.EventTypeHandover, taskID, fmt.Sprintf("handover %s confirmed", h.ID)); err != nil {
 		return Handover{}, err
-	}
-	for _, cargoID := range cargoIDs {
-		band, err := cargos.Range(cargoID)
-		if err != nil {
-			return h, err
-		}
-		reading, ok, err := c.series.Last(vehicleID)
-		if err != nil {
-			return h, err
-		}
-		if !ok {
-			continue
-		}
-		alert.TempOK(reading, band.Min, band.Max)
 	}
 	return h, nil
 }
