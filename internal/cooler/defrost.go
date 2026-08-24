@@ -26,24 +26,22 @@ const (
 // clock baseline. When the platform clock is recalibrated, the windows must
 // realign to the new baseline instead of drifting with the old one.
 type DefrostPlanner struct {
-	clock    temp.Clock
-	policy   DefrostPolicy
-	baseline time.Time
+	clock  temp.Clock
+	policy DefrostPolicy
 }
 
 // NewDefrostPlanner returns a planner anchored at the current clock baseline.
 func NewDefrostPlanner(clock temp.Clock, policy DefrostPolicy) *DefrostPlanner {
 	return &DefrostPlanner{
-		clock:    clock,
-		policy:   policy,
-		baseline: clock.Baseline(),
+		clock:  clock,
+		policy: policy,
 	}
 }
 
 // Evaluate decides whether defrost must run at now. The window grid is always
 // derived from the live clock baseline so a recalibration moves the windows.
 func (p *DefrostPlanner) Evaluate(now time.Time) Decision {
-	baseline := p.baseline
+	baseline := p.clock.Baseline()
 	slot := baseline
 	for !slot.Add(p.policy.Duration).After(now) {
 		slot = slot.Add(p.policy.Period)
